@@ -1,23 +1,33 @@
 
-# Install necessary packages 
+# Install necessary packages ---------------------------------------------------
+
 list.of.packages <- c("eurostat", 
-                      "ggplot2"
+                      "ggplot2",
+                      "giscoR",
                       "knitr", 
                       "rworldmap",
                       "session.info",
+                      "sf",
                       "tidyverse")
 new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
 if(length(new.packages)>0) install.packages(new.packages)
 rm(list=ls())
 cat("All packages installed. ")
 
-# Load packages
+
+# Load packages ----------------------------------------------------------------
+
 library(eurostat)
 library(knitr)
 library(ggplot2)
+library(giscoR)
 library(rworldmap)
 library(sessioninfo)
+library(sf)
 library(tidyverse)
+
+
+# Read in data -----------------------------------------------------------------
 
 # Search for dataset
 search_results <- search_eurostat("Immigration by age group, sex and country of birth",
@@ -53,8 +63,28 @@ print(label_eurostat_vars(id = id, names(migr_imm3ctb)))
 kable(head(migr_imm3ctb))
 
 
-#We are interested in performing some descriptive statistics to get familiar 
-#with this data set
+#we are going to need population counts as well
+population_data <- get_eurostat("demo_pjangroup", 
+                                time_format = "num", 
+                                stringsAsFactors = TRUE,
+                                type = "label")
+
+#get country codes (two letter) from eurostat
+country_codes <- rbind(eu_countries, ea_countries, 
+                       efta_countries, eu_candidate_countries)
+country_codes <- unique(country_codes)
+
+#and NUTS0 data with geographic information on country boundaries
+NUTS0_data <- get_eurostat_geospatial(year = "2021", 
+                                resolution = 10,
+                                nuts_level = "0",
+                                output_class = "sf",
+                                update_cache = TRUE, 
+                                cache_dir = NULL, 
+                                spatialtype = "RG"
+                                )
+
+# Data filtering/cleaning ------------------------------------------------------
 
 screening_ages <- c("From 20 to 24 years", "From 25 to 29 years",
                    "From 30 to 34 years", "From 35 to 39 years",
@@ -80,15 +110,13 @@ migr_imm3ctb_screening2023 <- migr_imm3ctb %>%
   rename(immigrants = values)
 
 
-#at this point we notice that we are going to need population counts as well
-population_data <- get_eurostat("tps00001", 
-                                time_format = "num", 
-                                stringsAsFactors = TRUE,
-                                type = "label")
 
-population_data_screening2023 <- population_data %>%
-  #First: let's restrict the data set to only 2023
-  filter(TIME_PERIOD == 2023,
+
+population_data_screening2024 <- population_data %>%
+  #First: let's restrict the data set to only those who are around screening-age
+  #based on age in 2023
+  filter(age %in% screening_ages,
+         TIME_PERIOD == 2024,
          values > 0) %>% 
   #now let's aggregate the immigration counts up to "host" country
   #and drop the european area summary groups
@@ -98,19 +126,60 @@ population_data_screening2023 <- population_data %>%
          geo != "Euro area - 19 countries  (2015-2022)",
          geo != "Euro area – 20 countries (2023-2025)") %>% 
   #now we will rename values to population
-  rename(population = values)
+  rename(population = values) 
+
+
+# Descriptve statistics --------------------------------------------------------
 
 #merging population_data_screening2023 with migr_imm3ctb_screening2023
 #will let us calculate the proportion of immigrants in each country
 #that were roughly of screening age in 2023
 merged_dat <- migr_imm3ctb_screening2023 %>% 
-  left_join(population_data_screening2023, by = "geo") %>% 
+  left_join(population_data_screening2024, by = c("geo")) %>% 
   #now we can calculate the proportion of immigrants per country
-  mutate(imm_prop = immigrants/population)
+  mutate(imm_prop = immigrants/population*100,
+         imm_prop_int = round(imm_prop, 0) ) %>% 
+  #make the geo variable a character
+  mutate(geo = as.character(geo))
+
+
 
 #we want to colour in each country according to imm_prop. But first we will 
-#need geospacial data. we will follow the tutorial here tomorrow:
-https://beselufri.github.io/RforISG/dataviz_map.html
+#need geospacial data.
+# https://beselufri.github.io/RforISG/dataviz_map.html
+# https://ropengov.github.io/eurostat/articles/maps.html
+# https://ec.europa.eu/eurostat/statistics-explained/index.php?oldid=436114 
+
+merged_dat2 <- merged_dat %>% 
+  left_join(country_codes, join_by("geo" == "name") ) 
+
+merged_dat3 <- merge(NUTS0_data, merged_dat2, 
+                     by.x = "id", by.y= "code",
+                     all = TRUE) 
+class(merged_dat3)
+
+#check that id, NUTS_ID, CNTR_CODE and geo.y have the same value
+table(merged_dat3$id == merged_dat3$NUTS_ID)
+table(merged_dat3$NUTS_ID == merged_dat3$CNTR_CODE)
+table(merged_dat3$CNTR_CODE == merged_dat3$geo.x)
+  
+#and then drop the duplicated data
+merged_dat3 <- merged_dat3 %>% 
+  select(!c(geo.x, CNTR_CODE, id))
+
+
+#now we can plot merged_dat2
+#we want to colour in each country according to imm_prop
+ggplot(data = merged_dat3) +
+  geom_sf(aes(fill = imm_prop_int), color = "white", size = 0.5) +
+  #don't display tiny areas, but include iceland
+  coord_sf(xlim = c(-30, 40), ylim = c(35, 70)) +
+    scale_fill_viridis_c(option = "plasma", name = "% immigrants") +
+  labs(title = "Proportion of immigrants among adults aged 20-69") +
+  theme_void()
+  
+
+
 
 # Citation information
 citation("eurostat")
