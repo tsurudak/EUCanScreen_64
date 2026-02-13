@@ -84,6 +84,13 @@ NUTS0_data <- get_eurostat_geospatial(year = "2021",
                                 spatialtype = "RG"
                                 )
 
+#read in european map data from rworldmaps 
+# data("countriesLow")
+# countries <- countriesLow %>% 
+#   st_as_sf() %>%
+#   #we will need to make the ISO_A2 a character for merging
+#   mutate(ISO_A2 = as.character(ISO_A2)) 
+  
 # Data filtering/cleaning ------------------------------------------------------
 
 screening_ages <- c("From 20 to 24 years", "From 25 to 29 years",
@@ -153,19 +160,35 @@ merged_dat <- migr_imm3ctb_screening2023 %>%
 merged_dat2 <- merged_dat %>% 
   left_join(country_codes, join_by("geo" == "name") ) 
 
-merged_dat3 <- merge(NUTS0_data, merged_dat2, 
-                     by.x = "id", by.y= "code",
+#read in country data for mapping based on world map
+library(rnaturalearthdata)
+library(rnaturalearth)
+
+countries <- ne_countries(continent = c("Europe", "Asia", "Africa"),, 
+                          returnclass = "sf")
+countries <- countries %>% 
+  #drop population data (unknown source) 
+  select(-c(pop_est, pop_year, pop_rank, economy, income_grp))
+
+merged_dat3 <- merge(countries, merged_dat2, 
+                     by.x = "iso_a2", by.y= "code",
                      all = TRUE) 
 class(merged_dat3)
 
+#merged_dat3<- merged_dat3 %>%
+#  #replace NA values as 0 for purposes of graphing
+#  mutate(imm_prop_int = ifelse(is.na(imm_prop_int), 
+#                               0, 
+#                               imm_prop_int))
+
 #check that id, NUTS_ID, CNTR_CODE and geo.y have the same value
-table(merged_dat3$id == merged_dat3$NUTS_ID)
-table(merged_dat3$NUTS_ID == merged_dat3$CNTR_CODE)
-table(merged_dat3$CNTR_CODE == merged_dat3$geo.x)
+#table(merged_dat3$id == merged_dat3$NUTS_ID)
+#table(merged_dat3$NUTS_ID == merged_dat3$CNTR_CODE)
+#table(merged_dat3$CNTR_CODE == merged_dat3$geo.x)
   
 #and then drop the duplicated data
-merged_dat3 <- merged_dat3 %>% 
-  select(!c(geo.x, CNTR_CODE, id))
+#merged_dat3 <- merged_dat3 %>% 
+#  select(!c(geo.x, CNTR_CODE, id))
 
 
 #now we can plot merged_dat2
@@ -173,12 +196,10 @@ merged_dat3 <- merged_dat3 %>%
 ggplot(data = merged_dat3) +
   geom_sf(aes(fill = imm_prop_int), color = "white", size = 0.5) +
   #don't display tiny areas, but include iceland
-  coord_sf(xlim = c(-30, 40), ylim = c(35, 70)) +
+  coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
     scale_fill_viridis_c(option = "plasma", name = "% immigrants") +
   labs(title = "Proportion of immigrants among adults aged 20-69") +
-  theme_void()
-  
-
+  theme_minimal() 
 
 
 # Citation information
