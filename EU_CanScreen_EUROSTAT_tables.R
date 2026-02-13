@@ -21,7 +21,8 @@ library(eurostat)
 library(knitr)
 library(ggplot2)
 library(giscoR)
-library(rworldmap)
+library(rnaturalearthdata)
+library(rnaturalearth)
 library(sessioninfo)
 library(sf)
 library(tidyverse)
@@ -84,12 +85,12 @@ NUTS0_data <- get_eurostat_geospatial(year = "2021",
                                 spatialtype = "RG"
                                 )
 
-#read in european map data from rworldmaps 
-# data("countriesLow")
-# countries <- countriesLow %>% 
-#   st_as_sf() %>%
-#   #we will need to make the ISO_A2 a character for merging
-#   mutate(ISO_A2 = as.character(ISO_A2)) 
+#read in country data for mapping based on world map
+countries <- ne_countries(continent = c("Europe", "Asia", "Africa"),, 
+                          returnclass = "sf")
+countries <- countries %>% 
+  #drop population data (unknown source) 
+  select(-c(pop_est, pop_year, pop_rank, economy, income_grp))
   
 # Data filtering/cleaning ------------------------------------------------------
 
@@ -160,15 +161,6 @@ merged_dat <- migr_imm3ctb_screening2023 %>%
 merged_dat2 <- merged_dat %>% 
   left_join(country_codes, join_by("geo" == "name") ) 
 
-#read in country data for mapping based on world map
-library(rnaturalearthdata)
-library(rnaturalearth)
-
-countries <- ne_countries(continent = c("Europe", "Asia", "Africa"),, 
-                          returnclass = "sf")
-countries <- countries %>% 
-  #drop population data (unknown source) 
-  select(-c(pop_est, pop_year, pop_rank, economy, income_grp))
 
 merged_dat3 <- merge(countries, merged_dat2, 
                      by.x = "iso_a2", by.y= "code",
@@ -199,11 +191,13 @@ ggplot(data = merged_dat3) +
   coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
     scale_fill_viridis_c(option = "plasma", name = "% immigrants") +
   labs(title = "Proportion of immigrants among adults aged 20-69") +
-  theme_minimal() 
+  theme_void() 
 
 
 # Citation information
 citation("eurostat")
+citation("rnaturalearth")
+citation("rnaturalearthdata")
 
 
 sessioninfo::session_info()
