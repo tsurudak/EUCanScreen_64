@@ -102,7 +102,8 @@ screening_ages <- c("From 20 to 24 years", "From 25 to 29 years",
                    "From 30 to 34 years", "From 35 to 39 years",
                    "From 40 to 44 years", "From 45 to 49 years",
                    "From 50 to 54 years", "From 55 to 59 years",
-                   "From 60 to 64 years", "From 65 to 69 years")
+                   "From 60 to 64 years", "From 65 to 69 years",
+                   "From 70 to 74 years", "From 75 to 79 years")
 
 
 migr_imm3ctb_screening2023 <- migr_imm3ctb %>% 
@@ -115,7 +116,7 @@ migr_imm3ctb_screening2023 <- migr_imm3ctb %>%
   #now let's aggregate the immigration counts up to "host" country
   #removing NA values from the calculation, then drops the grouping structure 
   #to return an ungrouped tibble/dataframe.
-  group_by(geo) %>%
+  group_by(geo, sex, age) %>%
   summarise(values = sum(values, na.rm = TRUE), .groups = 'drop') %>%
   filter(geo != "EU27_2020") %>% 
   #now we will rename values to immigrants
@@ -132,7 +133,7 @@ population_data_screening2024 <- population_data %>%
          values > 0) %>% 
   #now let's aggregate the immigration counts up to "host" country
   #and drop the european area summary groups
-  group_by(geo) %>%
+  group_by(geo, sex, age) %>%
   summarise(values = sum(values, na.rm = TRUE), .groups = 'drop') %>%
   filter(geo != "European Union - 27 countries (from 2020)",
          geo != "Euro area - 19 countries  (2015-2022)",
@@ -144,62 +145,161 @@ population_data_screening2024 <- population_data %>%
 # Descriptve statistics --------------------------------------------------------
 
 #merging population_data_screening2023 with migr_imm3ctb_screening2023
-#will let us calculate the proportion of immigrants in each country
-#that were roughly of screening age in 2023
 merged_dat <- migr_imm3ctb_screening2023 %>% 
-  left_join(population_data_screening2024, by = c("geo")) %>% 
-  #now we can calculate the proportion of immigrants per country
-  mutate(imm_prop = immigrants/population*100,
-         imm_prop_int = round(imm_prop, 0) ) %>% 
-  #make the geo variable a character
+  left_join(population_data_screening2024, by = c("geo", "sex", "age")) %>% 
   mutate(geo = as.character(geo))
 
+# make separate datasets for different cancer types
+breast_ages <- c("From 45 to 49 years",
+                "From 50 to 54 years", "From 55 to 59 years",
+                "From 60 to 64 years", "From 65 to 69 years",
+                "From 70 to 74 years")
+cervical_ages <- c("From 25 to 29 years",
+                    "From 30 to 34 years", "From 35 to 39 years",
+                    "From 40 to 44 years", "From 45 to 49 years",
+                    "From 50 to 54 years", "From 55 to 59 years",
+                    "From 60 to 64 years")
+crc_ages <- c( "From 50 to 54 years", "From 55 to 59 years",
+               "From 60 to 64 years", "From 65 to 69 years")
 
-
-#we want to colour in each country according to imm_prop. But first we will 
-#need geospacial data.
-# https://beselufri.github.io/RforISG/dataviz_map.html
-# https://ropengov.github.io/eurostat/articles/maps.html
-# https://ec.europa.eu/eurostat/statistics-explained/index.php?oldid=436114 
-
-merged_dat2 <- merged_dat %>% 
-  left_join(country_codes, join_by("geo" == "name") ) 
-
-
-merged_dat3 <- merge(countries, merged_dat2, 
+#breast cancer
+merged_breast <- merged_dat %>% 
+  filter(sex == "Females",
+         age %in% breast_ages) %>% 
+  #by iso_a2, calculate sum immigrants and population for the relevant age groups, then drop the grouping structure
+  group_by(geo) %>% 
+  summarise(immigrants = sum(immigrants, na.rm = TRUE),
+            population = sum(population, na.rm = TRUE), .groups = 'drop') %>% 
+  #now we can calculate the proportion of immigrants per country
+    mutate(imm_prop = immigrants/population*100,
+           imm_prop_int = round(imm_prop, 0),
+           imm_prop_cat = case_when(imm_prop <= 5 ~ "\u2264 5%",
+                                   imm_prop > 5  & imm_prop <= 10 ~ "> 5 to \u2264 10%",
+                                   imm_prop > 10 & imm_prop <= 15 ~ "> 10 to \u2264 15%",
+                                   imm_prop > 15 & imm_prop <= 20 ~ "> 15 to \u2264 20%",
+                                   imm_prop > 20 & imm_prop <= 25 ~ "> 20 to \u2264 25%",
+                                   imm_prop > 25 & imm_prop <= 30 ~ "> 25 to \u2264 30%",
+                                   imm_prop > 30 ~ ">30%")) %>%
+  #we need geospacial data for maps
+  left_join(country_codes, join_by("geo" == "name") )
+#merge geometry data w/ merge(); full_join does not preserve data structure
+merged_breast <- merge(countries[c("iso_a2", "geometry")], merged_breast, 
                      by.x = "iso_a2", by.y= "code",
                      all = TRUE) 
-class(merged_dat3)
-
-#merged_dat3<- merged_dat3 %>%
-#  #replace NA values as 0 for purposes of graphing
-#  mutate(imm_prop_int = ifelse(is.na(imm_prop_int), 
-#                               0, 
-#                               imm_prop_int))
-
-#check that id, NUTS_ID, CNTR_CODE and geo.y have the same value
-#table(merged_dat3$id == merged_dat3$NUTS_ID)
-#table(merged_dat3$NUTS_ID == merged_dat3$CNTR_CODE)
-#table(merged_dat3$CNTR_CODE == merged_dat3$geo.x)
-  
-#and then drop the duplicated data
-#merged_dat3 <- merged_dat3 %>% 
-#  select(!c(geo.x, CNTR_CODE, id))
+class(merged_breast)
 
 
-#now we can plot merged_dat2
-#we want to colour in each country according to imm_prop
-ggplot(data = merged_dat3) +
-  geom_sf(aes(fill = imm_prop_int), color = "white", size = 0.5) +
+#cervical cancer
+merged_cervical <- merged_dat %>% 
+    filter(sex == "Females",
+           age %in% cervical_ages) %>% 
+  #by iso_a2, calculate sum immigrants and population for the relevant age groups, then drop the grouping structure
+  group_by(geo) %>% 
+  summarise(immigrants = sum(immigrants, na.rm = TRUE),
+            population = sum(population, na.rm = TRUE), .groups = 'drop') %>% 
+  #now we can calculate the proportion of immigrants per country
+  mutate(imm_prop = immigrants/population*100,
+         imm_prop_int = round(imm_prop, 0) ) %>%
+  #we need geospacial data for maps
+  left_join(country_codes, join_by("geo" == "name") )
+#merge geometry data w/ merge(); full_join does not preserve data structure
+merged_cervical <- merge(countries[c("iso_a2", "geometry")], merged_cervical, 
+                       by.x = "iso_a2", by.y= "code",
+                       all = TRUE) 
+class(merged_cervical)
+
+
+#colorectal
+merged_crc <- merged_dat %>% 
+  filter(sex == "Total",
+         age %in% crc_ages) %>% 
+  #by iso_a2, calculate sum immigrants and population for the relevant age groups, then drop the grouping structure
+  group_by(geo) %>% 
+  #replace missing with -999 to avoid NA values in the sum, then replace back with NA after the sum
+  mutate(immigrants = ifelse(is.na(immigrants), -999, immigrants),
+         population = ifelse(is.na(population), -999, population)) %>%
+  summarise(immigrants = sum(immigrants, na.rm = TRUE),
+            population = sum(population, na.rm = TRUE), .groups = 'drop') %>% 
+  #now we can calculate the proportion of immigrants per country
+  mutate(imm_prop = immigrants/population*100,
+         imm_prop_int = round(imm_prop, 0) ) %>%
+  #we need geospacial data for maps
+  left_join(country_codes, join_by("geo" == "name") )
+#merge geometry data w/ merge(); full_join does not preserve data structure
+merged_crc <- merge(countries[c("iso_a2", "geometry")], merged_crc, 
+                       by.x = "iso_a2", by.y= "code",
+                       all = TRUE) 
+class(merged_crc)
+
+
+# Plot results--------- --------------------------------------------------------
+
+#breast: % immigrants per country
+ggplot(data = merged_breast) +
+  geom_sf(aes(fill = imm_prop), color = "grey30", linewidth = 0.4) +
   #don't display tiny areas, but include iceland
   coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
-  #  scale_fill_viridis_c(option = "plasma", name = "% immigrants") +
   scale_fill_gradient(high = EUCS_colours[1],
-                         low = EUCS_colours[6],
-                         na.value = "grey",
-                      name = "") +
-  labs(title = "Proportion of immigrants among adults aged 20-69") +
-  theme_void() 
+                      low = EUCS_colours[5],
+                      na.value = "grey95",
+                      name = "",
+                      limits = c(0, 25)) +
+  labs(title = "% Immigrants among females aged 45-74") +
+  theme_void() +
+  theme(text=element_text(family="sans"))
+     #   panel.background = element_rect(fill = "lightblue", color = NA))
+
+
+#cervical: % immigrants per country
+ggplot(data = merged_cervical) +
+  geom_sf(aes(fill = imm_prop), color = "grey30", linewidth = 0.4) +
+  #don't display tiny areas, but include iceland
+  coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
+  scale_fill_gradient(high = EUCS_colours[1],
+                      low = EUCS_colours[5],
+                      na.value = "grey95",
+                      name = "",
+                      limits = c(0, 25)) +
+  labs(title = "% Immigrants among females aged 25-64") +
+  theme_void() +
+  theme(text=element_text(family="sans"))
+
+
+
+#CRC: % immigrants per country
+ggplot(data = merged_crc) +
+  geom_sf(aes(fill = imm_prop), color = "grey30", linewidth = 0.4) +
+  #don't display tiny areas, but include iceland
+  coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
+  scale_fill_gradient(high = EUCS_colours[1],
+                      low = EUCS_colours[5],
+                      na.value = "grey95",
+                      name = "",
+                      limits = c(0, 25)) +
+  labs(title = "% Immigrants among males and females aged 50-69") +
+  theme_void() +
+  theme(text=element_text(family="sans"))
+
+
+
+
+
+# 
+# 
+# #now we can plot merged_dat2
+# #we want to colour in each country according to imm_prop
+# ggplot(data = merged_dat3) +
+#   geom_sf(aes(fill = imm_prop_int), color = "white", size = 0.5) +
+#   #don't display tiny areas, but include iceland
+#   coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
+#   #  scale_fill_viridis_c(option = "plasma", name = "% immigrants") +
+#   scale_fill_gradient(high = EUCS_colours[1],
+#                          low = EUCS_colours[6],
+#                          na.value = "grey",
+#                       name = "") +
+#   labs(title = "% Immigrants among adults aged 20-69") +
+#   theme_void() +
+#   theme(text=element_text(family="sans"))
 
 
 # Citation information
