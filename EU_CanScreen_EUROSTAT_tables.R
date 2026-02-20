@@ -27,6 +27,10 @@ library(sessioninfo)
 library(sf)
 library(tidyverse)
 
+# Define EUCanScreen colour palette --------------------------------------------
+
+EUCS_colours = c("#472b65", "#a17bb6", "#aa80d6", "#c4b7cc", "#d5ceca", "#e5e2ea")
+
 
 # Read in data -----------------------------------------------------------------
 
@@ -189,7 +193,11 @@ ggplot(data = merged_dat3) +
   geom_sf(aes(fill = imm_prop_int), color = "white", size = 0.5) +
   #don't display tiny areas, but include iceland
   coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
-    scale_fill_viridis_c(option = "plasma", name = "% immigrants") +
+  #  scale_fill_viridis_c(option = "plasma", name = "% immigrants") +
+  scale_fill_gradient(high = EUCS_colours[1],
+                         low = EUCS_colours[6],
+                         na.value = "grey",
+                      name = "") +
   labs(title = "Proportion of immigrants among adults aged 20-69") +
   theme_void() 
 
