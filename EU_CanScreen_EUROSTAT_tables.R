@@ -29,8 +29,11 @@ library(tidyverse)
 
 # Define EUCanScreen colour palette --------------------------------------------
 
-EUCS_colours = c("#472b65", "#a17bb6", "#aa80d6", "#c4b7cc", "#d5ceca", "#e5e2ea")
+#includes a few additional colours for improved contrast
+EUCS_colours = c("#e5e2ea", "#d5ceca", "#c4b7cc", "#aa80d6", 
+                 "#a17bb6", "#75608C","#472b65")
 
+EUCS_mono = c("#d2c1e5", "#b99ed6", "#956dc1", "#6f439f", "#472b65")
 
 # Read in data -----------------------------------------------------------------
 
@@ -173,13 +176,7 @@ merged_breast <- merged_dat %>%
   #now we can calculate the proportion of immigrants per country
     mutate(imm_prop = immigrants/population*100,
            imm_prop_int = round(imm_prop, 0),
-           imm_prop_cat = case_when(imm_prop <= 5 ~ "\u2264 5%",
-                                   imm_prop > 5  & imm_prop <= 10 ~ "> 5 to \u2264 10%",
-                                   imm_prop > 10 & imm_prop <= 15 ~ "> 10 to \u2264 15%",
-                                   imm_prop > 15 & imm_prop <= 20 ~ "> 15 to \u2264 20%",
-                                   imm_prop > 20 & imm_prop <= 25 ~ "> 20 to \u2264 25%",
-                                   imm_prop > 25 & imm_prop <= 30 ~ "> 25 to \u2264 30%",
-                                   imm_prop > 30 ~ ">30%")) %>%
+           imm_prop_cat = cut(imm_prop, breaks = c(0, 5.0, 10.0, 15.0, 20.0, 25.0, 100.0))) %>%
   #we need geospacial data for maps
   left_join(country_codes, join_by("geo" == "name") )
 #merge geometry data w/ merge(); full_join does not preserve data structure
@@ -199,7 +196,8 @@ merged_cervical <- merged_dat %>%
             population = sum(population, na.rm = TRUE), .groups = 'drop') %>% 
   #now we can calculate the proportion of immigrants per country
   mutate(imm_prop = immigrants/population*100,
-         imm_prop_int = round(imm_prop, 0) ) %>%
+         imm_prop_int = round(imm_prop, 0),
+         imm_prop_cat = cut(imm_prop, breaks = c(0, 5.0, 10.0, 15.0, 20.0, 25.0, 100.0))) %>%
   #we need geospacial data for maps
   left_join(country_codes, join_by("geo" == "name") )
 #merge geometry data w/ merge(); full_join does not preserve data structure
@@ -222,7 +220,8 @@ merged_crc <- merged_dat %>%
             population = sum(population, na.rm = TRUE), .groups = 'drop') %>% 
   #now we can calculate the proportion of immigrants per country
   mutate(imm_prop = immigrants/population*100,
-         imm_prop_int = round(imm_prop, 0) ) %>%
+         imm_prop_int = round(imm_prop, 0),
+         imm_prop_cat = cut(imm_prop, breaks = c(0, 5.0, 10.0, 15.0, 20.0, 25.0, 100.0))) %>%
   #we need geospacial data for maps
   left_join(country_codes, join_by("geo" == "name") )
 #merge geometry data w/ merge(); full_join does not preserve data structure
@@ -232,18 +231,17 @@ merged_crc <- merge(countries[c("iso_a2", "geometry")], merged_crc,
 class(merged_crc)
 
 
-# Plot results--------- --------------------------------------------------------
+# Plot results------------------------------------------------------------------
 
 #breast: % immigrants per country
 ggplot(data = merged_breast) +
-  geom_sf(aes(fill = imm_prop), color = "grey30", linewidth = 0.4) +
+  geom_sf(aes(fill = imm_prop_cat), color = "grey30", linewidth = 0.4) +
   #don't display tiny areas, but include iceland
   coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
-  scale_fill_gradient(high = EUCS_colours[1],
-                      low = EUCS_colours[5],
-                      na.value = "grey95",
-                      name = "",
-                      limits = c(0, 25)) +
+  scale_fill_manual(values = c(hcl.colors(n = 5, palette = "RdPu", rev = TRUE)),
+                    na.value = "grey90",
+                    name = "",
+                    labels = c("\u22645%", ">5 to \u226410%", "NA*"))+
   labs(title = "% Immigrants among females aged 45-74") +
   theme_void() +
   theme(text=element_text(family="sans"))
@@ -252,14 +250,16 @@ ggplot(data = merged_breast) +
 
 #cervical: % immigrants per country
 ggplot(data = merged_cervical) +
-  geom_sf(aes(fill = imm_prop), color = "grey30", linewidth = 0.4) +
+  geom_sf(aes(fill = imm_prop_cat), color = "grey30", linewidth = 0.4) +
   #don't display tiny areas, but include iceland
   coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
-  scale_fill_gradient(high = EUCS_colours[1],
-                      low = EUCS_colours[5],
-                      na.value = "grey95",
-                      name = "",
-                      limits = c(0, 25)) +
+  scale_fill_manual(values = c(hcl.colors(n = 5, palette = "RdPu", rev = TRUE)),
+                    na.value = "grey90",
+                    name = "",
+                    labels = c("\u22645%", ">5 to \u226410%",
+                               ">10 to \u226415%",">15 to \u226420%",
+                               ">20 to \u226425%",
+                               "NA*"))+
   labs(title = "% Immigrants among females aged 25-64") +
   theme_void() +
   theme(text=element_text(family="sans"))
@@ -268,14 +268,13 @@ ggplot(data = merged_cervical) +
 
 #CRC: % immigrants per country
 ggplot(data = merged_crc) +
-  geom_sf(aes(fill = imm_prop), color = "grey30", linewidth = 0.4) +
+  geom_sf(aes(fill = imm_prop_cat), color = "grey30", linewidth = 0.4) +
   #don't display tiny areas, but include iceland
   coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
-  scale_fill_gradient(high = EUCS_colours[1],
-                      low = EUCS_colours[5],
-                      na.value = "grey95",
-                      name = "",
-                      limits = c(0, 25)) +
+  scale_fill_manual(values = c(hcl.colors(n = 5, palette = "RdPu", rev = TRUE)),
+                    na.value = "grey90",
+                    name = "",
+                    labels = c("\u22645%", ">5 to \u226410%", "NA*"))+
   labs(title = "% Immigrants among males and females aged 50-69") +
   theme_void() +
   theme(text=element_text(family="sans"))
