@@ -282,25 +282,6 @@ ggplot(data = merged_crc) +
 
 
 
-
-# 
-# 
-# #now we can plot merged_dat2
-# #we want to colour in each country according to imm_prop
-# ggplot(data = merged_dat3) +
-#   geom_sf(aes(fill = imm_prop_int), color = "white", size = 0.5) +
-#   #don't display tiny areas, but include iceland
-#   coord_sf(xlim = c(-23, 30), ylim = c(37, 70)) +
-#   #  scale_fill_viridis_c(option = "plasma", name = "% immigrants") +
-#   scale_fill_gradient(high = EUCS_colours[1],
-#                          low = EUCS_colours[6],
-#                          na.value = "grey",
-#                       name = "") +
-#   labs(title = "% Immigrants among adults aged 20-69") +
-#   theme_void() +
-#   theme(text=element_text(family="sans"))
-
-
 # Citation information
 citation("eurostat")
 citation("rnaturalearth")
