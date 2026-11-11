@@ -290,7 +290,7 @@ ggplot(data = merged_cervical) +
 
 
 
-#CRC: % immigrants per country
+#CRC: % immigrants per country 
 ggplot(data = merged_crc) +
   geom_sf(aes(fill = imm_prop_cat), color = "grey30", linewidth = 0.4) +
   #don't display tiny areas, but include iceland
