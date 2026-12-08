@@ -71,19 +71,12 @@ countries <- countries %>%
 
 # Data filtering/cleaning ------------------------------------------------------
 
-screening_ages <- c("From 20 to 24 years", "From 25 to 29 years",
-                   "From 30 to 34 years", "From 35 to 39 years",
-                   "From 40 to 44 years", "From 45 to 49 years",
-                   "From 50 to 54 years", "From 55 to 59 years",
-                   "From 60 to 64 years", "From 65 to 69 years",
-                   "From 70 to 74 years", "From 75 to 79 years")
-
 
 #First: let's restrict the data set to only those who are around screening-age
 #based on age reached during the year
 migr_imm3ctb_screening2023_a <- migr_imm3ctb %>% 
   filter(agedef == "Age reached during the year",
-         age %in% screening_ages,
+         age %in% screening_age_list,
          TIME_PERIOD == 2023,
          values > 0) %>% 
   #now let's aggregate the immigration counts up to "host" country
@@ -99,7 +92,7 @@ migr_imm3ctb_screening2023_a <- migr_imm3ctb %>%
 #Let's include those as well
 migr_imm3ctb_screening2023_b <- migr_imm3ctb %>% 
   filter(agedef == "Age in completed years",
-         age %in% screening_ages,
+         age %in% screening_age_list,
          TIME_PERIOD == 2023,
          values > 0) %>% 
   #now let's aggregate the immigration counts up to "host" country
@@ -120,7 +113,7 @@ migr_imm3ctb_screening2023 <- rbind(migr_imm3ctb_screening2023_a, migr_imm3ctb_s
 population_data_screening2024 <- population_data %>%
   #First: let's restrict the data set to only those who are around screening-age
   #based on age in 2023
-  filter(age %in% screening_ages,
+  filter(age %in% screening_age_list,
          TIME_PERIOD == 2024,
          values > 0) %>% 
   #now let's aggregate the immigration counts up to "host" country
