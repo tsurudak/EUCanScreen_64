@@ -18,7 +18,7 @@
 # Read in immigration data from EUROSTAT ---------------------------------------
 
 # Search for dataset
-search_results <- search_eurostat("Immigration by age group, sex and country of birth",
+search_results <- search_eurostat("Population on 1 January by age group, sex and country of birth",
                                   type = "dataset")
 
 # We should only have one hit
@@ -36,30 +36,25 @@ print(id)
 # (if we use the default date format, yearly data would be coerced to be on the 
 # first day of the year (e.g. 2000-01-01))
 # we also use the labels option to get human-readable labels with our data
-migr_imm3ctb <- get_eurostat(id, 
+migr_pop3ctb <- get_eurostat(id, 
                              time_format = "num", 
                              stringsAsFactors = TRUE,
                              type = "label")
 
 
 #The structure of the data set can be investigated by using str()
-str(migr_imm3ctb)
+str(migr_pop3ctb)
 
 #We can also look at the data variables with human readable names
-print(label_eurostat_vars(id = id, names(migr_imm3ctb)))
+print(label_eurostat_vars(id = id, names(migr_pop3ctb)))
 
 
 #let's look at some of the data
-kable(head(migr_imm3ctb))
-
-
-#Note that there is almost no detailed data about Ukraine in this
-#dataset
-View(migr_imm3ctb[migr_imm3ctb$geo == "Ukraine",])
+kable(head(migr_pop3ctb))
 
 
 
-# Data minimization - immigration statistics -----------------------------------
+# Data minimization - populaton statistics -------------------------------------
 
 # limit data to 
 #   - Only years of interest (2015, 2020, 2024-2026 (to see what is available))
@@ -67,12 +62,12 @@ View(migr_imm3ctb[migr_imm3ctb$geo == "Ukraine",])
 #   - Only age groups of interest
 #     - No males for ages < 50
 #   - Only countries of interest (geo)
-#   - All countries of birth (c_birth = total)
-#   - Drop variables with no variable (freq, c_birth, unit)
+#   - All countries of birth (c_birth = Reporting country, Foreign country)
+#   - Drop variables with no variability (freq, unit)
 
-stopifnot(migr_imm3ctb$freq == "Annual") #ensure we are looking at annual statistics
+stopifnot(migr_pop3ctb$freq == "Annual") #ensure we are looking at annual statistics
 
-table1imm <- migr_imm3ctb |> 
+table1dat <- migr_pop3ctb |> 
   filter(TIME_PERIOD == 2015 |
          TIME_PERIOD == 2020 |
          TIME_PERIOD %in% c(2024, 2026) ) |> 
@@ -89,106 +84,28 @@ table1imm <- migr_imm3ctb |>
   filter(geo %in% EUCS_country_list) |> 
     mutate(geo = fct_drop(geo),
            geo = as.character(geo)) |> 
-  filter(c_birth == "Total") |> 
+  filter(c_birth %in% c("Foreign country", "Total")) |> 
     mutate(c_birth = fct_drop(c_birth)) |> 
-  select(-c(freq, c_birth, unit)) |> 
-  rename(NumImmigrants = values)
-
-
-#check age and sex distributions
-table(table1imm$age, table1imm$sex)
-
-#check age definitions for each country
-table(table1imm$geo, table1imm$agedef)
-
-
-# prioritize age at the end of the year over age in completed years for all 
-# countries unless it is not available (then keep completed age)
-table1imm <- table1imm |> 
-  mutate(agedef_priority = case_when(
-              agedef == "Age reached during the year" ~ 1,
-              agedef == "Age in completed years" ~ 2,
-              .default = NA)) |> 
-  arrange(geo, TIME_PERIOD, sex, age, agedef_priority) |> 
-  group_by(geo, TIME_PERIOD, sex, age) |>
-  slice(1) |> 
-  ungroup() |> 
-  select(-agedef_priority)
-
-table(table1imm$geo, table1imm$agedef)
-
-
-# Write table describing age definitions used for each country -----------------
-
-age_def_table <- table1imm |>
-  select(geo, agedef, TIME_PERIOD) |>
-  unique() |>
-  arrange(geo, TIME_PERIOD) |>
-  pivot_wider(names_from = TIME_PERIOD, values_from = agedef) |>
-  rename(AgeDef_2015 = `2015`,
-         AgeDef_2020 = `2020`,
-         AgeDef_2024 = `2024`)
-
-
-
-# Read in population data from EUROSTAT ----------------------------------------
-
-
-#TODO: obtain metadata about  population data file: demo_pjangroup
-population_data <- get_eurostat("demo_pjangroup", 
-                                time_format = "num", 
-                                stringsAsFactors = TRUE,
-                                type = "label")
-
-stopifnot(population_data$freq == "Annual") #ensure we are looking at annual statistics
-
-
-# Data minimization - population statistics ------------------------------------
-
-
-#apply same filter to population data as was used for immigration data
-
-table1pop <- population_data |> 
-  filter(TIME_PERIOD == 2015 |
-         TIME_PERIOD == 2020 |
-         TIME_PERIOD %in% c(2024, 2026) ) |> 
-  filter(sex %in% c("Females", "Males")) |> 
-  mutate(sex = fct_drop(sex)) |> 
-  filter(age %in% screening_age_list ) |> 
-  mutate(age = fct_drop(age)) |> 
-  filter(!(sex == "Males" & age %in% c("From 20 to 24 years",
-                                       "From 25 to 29 years",
-                                       "From 30 to 34 years",
-                                       "From 35 to 39 years",
-                                       "From 40 to 44 years",
-                                       "From 45 to 49 years"))) |>
-  filter(geo %in% EUCS_country_list) |> 
-  mutate(geo = fct_drop(geo),
-         geo = as.character(geo)) |> 
   select(-c(freq, unit)) |> 
   rename(Population = values)
 
 
-
-# Create general dataset for Table 1: merge immigration and pop data -----------
-
-table1dat <- table1imm |> 
-  full_join(table1pop, by = c("geo", "TIME_PERIOD", "sex", "age")) |> 
-  select(-agedef) #don't need age definition info now that it is documented
+#check age and sex distributions
+table(table1dat$age, table1dat$sex)
 
 
 
 # Create breast dataset for Table 1 --------------------------------------------
 
 #select population of interest
-table1dat_breast <- table1dat |> 
-  filter(sex %in% "Females") |> #change to males for CRC
+table1dat_breast <- table1dat |> #change table1dat_breast to _cervix or _crc for the other cancer types
+  filter(sex %in% "Females") |> #change for other cancer types
     mutate(sex = fct_drop(sex)) |> 
   select(-sex) |> 
-  filter(age %in% screening_age_list_breast ) |> #change to all or crc
+  filter(age %in% screening_age_list_breast ) |> #change to screening_age_list for cervical or screening_age_list_crc for crc
   mutate(age = fct_drop(age),
          agecat = case_when(
-           age == "From 45 to 49 years" ~ "40-49",
+           age == "From 45 to 49 years" ~ "40-49", #these need to be manually defined for each cancer type
            age %in% c("From 50 to 54 years", 
                       "From 55 to 59 years",
                       "From 60 to 64 years", 
@@ -200,38 +117,49 @@ table1dat_breast <- table1dat |>
 
 table(table1dat_breast$age, table1dat_breast$agecat) 
 
-
-#aggregate NumImmigrants and Population by agecat
+#can now drop age from dataset
 table1dat_breast <- table1dat_breast |>
-  select(-age) |> 
-  group_by(geo, TIME_PERIOD, agecat) |>
-  mutate(Number_of_immigrants = sum(NumImmigrants, na.rm = FALSE),
-         Population = sum(Population, na.rm = FALSE),
-         Percent_immigrants = round((Number_of_immigrants/Population * 100), digits = 1)) |> 
-  ungroup() |> 
-  select(-NumImmigrants) |>
-  unique() |> 
-  pivot_longer(cols = c(Number_of_immigrants, Population, Percent_immigrants))
+  select(-age)
 
+
+#calcualte % immigrants and aggregate statistics by age categories
+#should be ok to leave as-is for all cancer types if you just change the
+#dataframe name on the first line
+table1dat_breast <- table1dat_breast |>
+  group_by(geo, TIME_PERIOD, agecat, c_birth) |>
+  mutate(Population = sum(Population, na.rm = FALSE)) |> 
+  ungroup() |> 
+  unique() |> 
+  pivot_wider(names_from = c_birth, 
+              values_from = Population) |>  
+  rename_all(list(~make.names(.))) |> 
+  rename(Total_population = Total, 
+         Foreign_country = Foreign.country) |> 
+  mutate(Percent_foreignborn = round((Foreign_country/Total_population * 100), digits = 0)) |> 
+  pivot_longer(cols = c(Total_population, Foreign_country, Percent_foreignborn)) 
+#NB: TODO after vacation: add in totals here. 
+#Need to discuss how these will be calculated in the presence of missing data
 
 # Table 1 for breast cancer ----------------------------------------------------
 
-
+#make sure to make a new object for new cancer types
 table1breast <- PivotTable$new()
   table1breast$addData(table1dat_breast)
   table1breast$addColumnDataGroups("agecat", addTotal = FALSE)
   table1breast$addColumnDataGroups("name", addTotal = FALSE) 
   table1breast$addColumnDataGroups("TIME_PERIOD", addTotal = FALSE) 
-  table1breast$addRowDataGroups("geo")
+  table1breast$addRowDataGroups("geo", addTotal = FALSE )
   table1breast$defineCalculation(calculationName ="Totals", 
-                                 summariseExpression ="sum(value, na.rm = FALSE)")
+                                 summariseExpression ="sum(value, na.rm = TRUE)")
   table1breast$renderPivot()
   
   #output result to dataframe
   #table1breast_result <- table1breast$asDataFrame()
 
 
-  table1_workbook <- createWorkbook()
+  table1_workbook <- createWorkbook() #this line doesn't need to be repeated for each cancer type
+  
+  #add new worksheet (ws) name for other cancer types on line 162, 164
     addWorksheet(table1_workbook, "Table1-Breast")
     table1breast$writeToExcelWorksheet(wb = table1_workbook, 
                              wsName = "Table1-Breast", 
@@ -240,7 +168,7 @@ table1breast <- PivotTable$new()
                              applyStyles = FALSE)
     saveWorkbook(table1_workbook, "Table1.xlsx", overwrite = TRUE)
   
-  # # Save pivot table as LaTeX file
+  # # Save pivot table as LaTeX file (need to do after vacation)
   # latex_code <- pt$asDataFrame() %>% 
   #   xtable::xtable() %>% 
   #   print(include.rownames = FALSE, print.results = FALSE)
