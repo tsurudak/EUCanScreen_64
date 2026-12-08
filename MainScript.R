@@ -16,36 +16,41 @@
 # Install necessary packages ---------------------------------------------------
 
 #uncomment if you need to install packages (should not be needed with Renv?)
-# list.of.packages <- c("eurostat", 
-#                       "ggplot2",
-#                       "giscoR",
-#                       "knitr", 
-#                       "renv",
-#                       "rnaturalearthdata",
-#                       "rnaturalearth",
-#                       "sessioninfo",
-#                       "sf",
-#                       "tidyverse",
-#                       "countrycode")
-# new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
-# if(length(new.packages)>0) install.packages(new.packages)
-# rm(list=ls())
-# cat("All packages installed.")
+list.of.packages <- c("countrycode",
+                      "eurostat",
+                      "ggplot2",
+                      "giscoR",
+                      "knitr",
+                      "openxlsx",
+                      "pivottabler",
+                      "renv",
+                      "rnaturalearthdata",
+                      "rnaturalearth",
+                      "sessioninfo",
+                      "sf",
+                      "tidyverse")
+new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
+if(length(new.packages)>0) install.packages(new.packages)
+rm(list=ls())
+cat("All packages installed.")
 
 
 # Load packages ----------------------------------------------------------------
 
+library(countrycode)
 library(eurostat)
 library(ggplot2)
 library(giscoR)
 library(knitr)
+library(openxlsx)
+library(pivottabler)
 library(renv)
 library(rnaturalearthdata)
 library(rnaturalearth)
 library(sessioninfo)
 library(sf)
 library(tidyverse)
-library(countrycode)
+
 
 
 # Set up reproducible environment for project ----------------------------------
